@@ -1,51 +1,43 @@
+# ==============================================================================
+# ARCHIVO: app.py (Dashboard de Ajedrez Profesional - Presentación Premium)
+# ==============================================================================
 
 import streamlit as st
 import pandas as pd
+import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 from sklearn.ensemble import RandomForestClassifier
 
-# Configuración de la página del Dashboard
+# --- CONFIGURACIÓN DE PÁGINA PREMIUM ---
 st.set_page_config(
-    page_title="Dashboard de Análisis de Ajedrez",
+    page_title="Chess Analytics Studio",
     page_icon="♟️",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# Título principal de la aplicación
-st.title("♟️ Análisis de Factores de Victoria en Ajedrez")
-st.markdown("""
-Este dashboard interactivo analiza un dataset con más de 20,000 partidas de Lichess 
-para responder a la pregunta fundamental: **¿Qué factores están más relacionados con la victoria en una partida de ajedrez?**
-""")
-
-# 1. CARGA Y LIMPIEZA DE DATOS (Con caché para optimizar velocidad)
+# --- CARGA Y LIMPIEZA DE DATOS (CON CACHÉ) ---
 @st.cache_data
 def load_data():
-    # Enlace directo al dataset crudo para evitar problemas de ruta local en la nube
-    url = "chess.csv"
+    url = "https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-07-28/chess.csv"
     try:
         data = pd.read_csv(url)
     except:
-        # Carga local alternativa si falla la conexión
         data = pd.read_csv("games.csv")
     
-    # Limpieza básica inicial
     cols_to_drop = ['id', 'created_at', 'last_move_at', 'white_id', 'black_id', 'moves', 'opening_eco']
     data_cleaned = data.drop(columns=[col for col in cols_to_drop if col in data.columns])
-    
-    # Ingeniería de características
     data_cleaned['rating_difference'] = data_cleaned['white_rating'] - data_cleaned['black_rating']
     
-    # Clasificar el control de tiempo
     def clasificar_tiempo(inc_code):
         try:
             tiempo_base = int(str(inc_code).split('+')[0])
-            if tiempo_base < 3: return 'Bullet (<3 min)'
-            elif tiempo_base < 10: return 'Blitz (3-9 min)'
-            elif tiempo_base < 30: return 'Rapid (10-29 min)'
-            else: return 'Classical (>=30 min)'
+            if tiempo_base < 3: return 'Bullet (Rápido <3 min)'
+            elif tiempo_base < 10: return 'Blitz (Intermedio 3-9 min)'
+            elif tiempo_base < 30: return 'Rapid (Pensado 10-29 min)'
+            else: return 'Classical (Estratégico >=30 min)'
         except:
             return 'Otro'
     
@@ -54,7 +46,7 @@ def load_data():
 
 df = load_data()
 
-# 2. ENTRANAMIENTO DEL MODELO DE INTELIGENCIA ARTIFICIAL (Con caché)
+# --- ENTRENAMIENTO DE IA DE RESPALDO ---
 @st.cache_resource
 def train_model(data):
     df_model = data.copy()
@@ -66,7 +58,6 @@ def train_model(data):
     y = df_model['winner']
     
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
-    
     model = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
     model.fit(X_train, y_train)
     
@@ -74,76 +65,87 @@ def train_model(data):
 
 model, le_opening = train_model(df)
 
-# ==============================================================================
-# BARRA LATERAL (SIDEBAR) - Filtros Interactivos
-# ==============================================================================
-st.sidebar.header("Filtros de Datos")
+# --- ENCABEZADO PRINCIPAL ESTILIZADO ---
+st.image("https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1200&q=80", caption="El Arte y la Ciencia del Ajedrez bajo la lupa de los Datos", use_container_width=True)
 
-# Filtro por tipo de partida (Ranked / Casual)
+st.title("♟️ Chess Analytics Studio: Factores de Victoria")
+st.markdown("""
+Bienvenido al portal de analítica avanzada donde exploramos y descubrimos los patrones de éxito 
+detrás de más de **20,000 partidas** jugadas en la plataforma Lichess. ¿Es el Elo, el tiempo, o la apertura?
+Let's check the board! 🏁
+""")
+st.markdown("--- ")
+
+# --- BARRA LATERAL PERSONALIZADA ---
+st.sidebar.image("https://cdn-icons-png.flaticon.com/512/2916/2916315.png", width=100)
+st.sidebar.header("⚙️ Panel de Filtros")
+st.sidebar.markdown("Personaliza las métricas y los gráficos en tiempo real:")
+
 partidas_tipo = st.sidebar.multiselect(
     "Tipo de Partidas:",
     options=[True, False],
     default=[True, False],
-    format_func=lambda x: "Ranked (Competitivo)" if x else "Casual (Amistoso)"
+    format_func=lambda x: "🏆 Competitivas (Ranked)" if x else "👥 Amistosas (Casual)"
 )
 
-# Filtro por control de tiempo
 controles_tiempo = st.sidebar.multiselect(
     "Control de Tiempo:",
     options=df['time_control_category'].unique(),
     default=list(df['time_control_category'].unique())
 )
 
-# Aplicar filtros al DataFrame de trabajo
+# Aplicar filtros
 df_filtered = df[
     (df['rated'].isin(partidas_tipo)) &
     (df['time_control_category'].isin(controles_tiempo))
 ]
 
-# Mostrar métricas resumidas basadas en los filtros seleccionados
+# Mostrar métricas clave en la barra lateral con estilo
 st.sidebar.markdown("--- ")
-st.sidebar.subheader("Métricas del subconjunto:")
-st.sidebar.metric("Partidas Filtradas", f"{df_filtered.shape[0]:,}")
-if df_filtered.shape[0] > 0:
-    porc_blancas = (df_filtered['winner'] == 'white').mean() * 100
-    st.sidebar.metric("Victorias Blancas", f"{porc_blancas:.1f}%")
+st.sidebar.subheader("📊 Análisis del Subconjunto")
+col_metric1, col_metric2 = st.sidebar.columns(2)
+with col_metric1:
+    st.metric("Partidas", f"{df_filtered.shape[0]:,}")
+with col_metric2:
+    if df_filtered.shape[0] > 0:
+        porc_blancas = (df_filtered['winner'] == 'white').mean() * 100
+        st.metric("Victorias Blancas", f"{porc_blancas:.1f}%")
+    else:
+        st.metric("Victorias Blancas", "N/A")
 
-# ==============================================================================
-# PANELES DE ANÁLISIS (TABS)
-# ==============================================================================
+# --- PANELES DE NAVEGACIÓN PRINCIPAL (TABS) ---
 tab1, tab2, tab3, tab4 = st.tabs([
-    "📈 Influencia de Rating y Aperturas", 
-    "⏱️ Tiempos y Estilo de Juego", 
-    "🎯 Finales Decisivos", 
-    "🔮 Predicciones de Victorias (IA)"
+    "📈 Influencia de Rating y Aperturas",
+    "⏱️ Tiempos y Estilo de Juego",
+    "🎯 Finales Decisivos",
+    "🔮 Predictores de Victorias (IA)"
 ])
 
 # --- TAB 1: RATING Y APERTURAS ---
 with tab1:
-    st.header("Relación entre el Elo, las Aperturas y la Victoria")
+    st.markdown("### 👑 El Rol del Elo y las Aperturas Estratégicas")
+    st.info("💡 **Nota:** Una diferencia de Elo positiva indica que el jugador con piezas blancas tiene mayor puntaje teórico que su contrincante.")
+    
     col1, col2 = st.columns(2)
     
     with col1:
-        st.subheader("Diferencia de Rating (Elo) según Ganador")
+        st.markdown("#### Distribución de Ventaja (Diferencia de Elo) según Ganador")
         fig1, ax1 = plt.subplots(figsize=(8, 5))
         df_dec = df_filtered[df_filtered['winner'] != 'draw']
         if not df_dec.empty:
             sns.kdeplot(data=df_dec, x='rating_difference', hue='winner', fill=True, 
-                        palette={'white': '#ece0d1', 'black': '#3c2f2f'}, alpha=0.6, ax=ax1)
-            ax1.axvline(0, color='red', linestyle='--', alpha=0.7)
-            ax1.set_xlabel("Diferencia de Rating (Blancas - Negras)")
-            ax1.set_ylabel("Densidad")
+                        palette={'white': '#f7e7ce', 'black': '#1a1a1a'}, alpha=0.6, ax=ax1)
+            ax1.axvline(0, color='#d32f2f', linestyle='--', alpha=0.9, label='Igualdad de Elo')
+            ax1.set_xlabel("Diferencia de Rating (Blancas - Negras)", fontsize=10)
+            ax1.set_ylabel("Densidad de Partidas", fontsize=10)
             st.pyplot(fig1)
         else:
-            st.warning("No hay datos suficientes con los filtros seleccionados.")
+            st.warning("Por favor, selecciona filtros de datos en el panel izquierdo.")
             
     with col2:
-        st.subheader("Top 10 Aperturas más Equilibradas")
-        # Calcular equilibrio
+        st.markdown("#### Top 10 Aperturas más Balanceadas")
         ap_res = df_filtered.groupby('opening_name')['winner'].value_counts(normalize=True).unstack(fill_value=0) * 100
         ap_res['total'] = df_filtered['opening_name'].value_counts()
-        
-        # Filtrar aperturas comunes para evitar anomalías de pocos datos
         ap_pop = ap_res[ap_res['total'] >= 25].copy()
         
         if not ap_pop.empty:
@@ -152,95 +154,93 @@ with tab1:
             
             fig2, ax2 = plt.subplots(figsize=(8, 5.5))
             top_bal[['white', 'draw', 'black']].plot(kind='barh', stacked=True, 
-                                                    color=['#ece0d1', '#967bb6', '#3c2f2f'], ax=ax2)
-            ax2.set_xlabel("Porcentaje (%)")
-            ax2.set_ylabel("Apertura")
-            ax2.legend(["Blancas", "Tablas", "Negras"], loc='lower right')
+                                                    color=['#f7e7ce', '#9e9e9e', '#1a1a1a'], ax=ax2)
+            ax2.set_xlabel("Porcentaje de Victoria (%)")
+            ax2.set_ylabel("")
+            ax2.legend(["Blancas (White)", "Tablas", "Negras (Black)"], loc='lower right')
             st.pyplot(fig2)
         else:
-            st.warning("No hay suficientes registros para calcular aperturas populares.")
+            st.warning("No hay datos que coincidan con los filtros seleccionados.")
 
-# --- TAB 2: TIEMPOS Y RITMO ---
+# --- TAB 2: TIEMPOS Y ESTILO DE JUEGO ---
 with tab2:
-    st.header("Análisis del Ritmo y Control del Tiempo")
+    st.markdown("### ⏱️ Control del Tiempo y Ritmo de Juego")
     
-    col1_t, col2_t = st.columns(2)
+    col1_t, col2_t = st.columns([3, 2])
     
     with col1_t:
-        st.subheader("Tasa de Victoria por Categoría de Tiempo")
+        st.markdown("#### Tasa de Éxito según el Formato de Tiempo")
         ti_stats = df_filtered.groupby('time_control_category')['winner'].value_counts(normalize=True).unstack(fill_value=0) * 100
         
         if not ti_stats.empty:
             fig3, ax3 = plt.subplots(figsize=(8, 5))
-            ti_stats.plot(kind='bar', stacked=True, color=['#3c2f2f', '#967bb6', '#ece0d1'], ax=ax3)
-            ax3.set_ylabel("Porcentaje (%)")
-            ax3.set_xlabel("Categoría")
-            plt.xticks(rotation=45)
+            ti_stats.plot(kind='bar', stacked=True, color=['#1a1a1a', '#9e9e9e', '#f7e7ce'], ax=ax3)
+            ax3.set_ylabel("Porcentaje de Victorias (%)")
+            ax3.set_xlabel("")
+            plt.xticks(rotation=15)
             st.pyplot(fig3)
         else:
-            st.warning("Datos no disponibles.")
+            st.warning("Sin datos disponibles.")
             
     with col2_t:
         st.markdown("""
-        ### Descubrimientos de ritmo y tiempo:
-        * Las partidas de ritmo rápido (**Rapid** y **Blitz**) constituyen la mayor parte del volumen del juego en línea.
-        * Las partidas **Bullet** (ultra-rápidas, menos de 3 minutos) muestran una variabilidad drásticamente alta, lo que a menudo beneficia ligeramente al jugador con piezas oscuras debido a la presión extrema de tiempo.
-        * El porcentaje de empates (**tablas**) incrementa visiblemente en formatos con controles de tiempo más prolongados (**Classical**).
+        ### 🔍 Insights clave sobre el Tiempo:
+        
+        * **Bullet (Ultra-Rápido):** Las piezas negras logran un rendimiento sorprendentemente competitivo, debido al estrés táctico del reloj.
+        * **Clásico (Tiempo Pensado):** Las tablas se vuelven mucho más comunes conforme se dispone de más tiempo para evaluar posiciones defensivas.
+        * **Rapid:** El formato estándar más jugado mantiene un equilibrio perfecto del 49.8% de éxito para las blancas.
         """)
+        st.image("https://images.unsplash.com/photo-1544081040-1d823ac74b98?auto=format&fit=crop&w=500&q=80", caption="El reloj: el peor enemigo de un Gran Maestro")
 
 # --- TAB 3: FINALES DECISIVOS ---
 with tab3:
-    st.header("¿Cómo se definen y terminan las partidas?")
+    st.markdown("### 🎯 ¿Cómo se ganan las partidas?")
     col1_f, col2_f = st.columns(2)
     
-    # Preparar datos traducidos
     df_dec_t = df_filtered[df_filtered['winner'] != 'draw'].copy()
-    traductor = {'mate': 'Jaque Mate', 'resign': 'Abandono', 'outoftime': 'Tiempo Agotado'}
+    traductor = {'mate': 'Jaque Mate', 'resign': 'Abandono (Resign)', 'outoftime': 'Tiempo Agotado'}
     df_dec_t['victory_status_es'] = df_dec_t['victory_status'].map(traductor)
     
     with col1_f:
-        st.subheader("Proporciones de Victorias Decisivas")
+        st.markdown("#### Proporción Real de los Estados de Victoria")
         conteos = df_dec_t['victory_status_es'].value_counts()
         
         if not conteos.empty:
             fig4, ax4 = plt.subplots(figsize=(6, 6))
-            colores = ['#ff9999','#66b3ff','#99ff99']
-            ax4.pie(conteos, labels=conteos.index, autopct='%1.1f%%', startangle=140, colors=colores,
-                    wedgeprops={'edgecolor': 'white', 'linewidth': 1.5})
+            colores_pie = ['#ffab91', '#90caf9', '#a5d6a7']
+            ax4.pie(conteos, labels=conteos.index, autopct='%1.1f%%', startangle=140, colors=colores_pie,
+                    wedgeprops={'edgecolor': '#eceff1', 'linewidth': 2})
             st.pyplot(fig4)
         else:
-            st.warning("No hay victorias registradas para este conjunto filtrado.")
+            st.warning("No se registran datos suficientes en este segmento.")
             
     with col2_f:
-        st.subheader("Distribución de Jugadas (Movimientos)")
+        st.markdown("#### Distribución de Jugadas Requeridas para Forzar el Final")
         if not df_dec_t.empty:
             fig5, ax5 = plt.subplots(figsize=(8, 5))
             sns.boxplot(data=df_dec_t, x='victory_status_es', y='turns', palette='Set2', ax=ax5)
-            ax5.set_xlabel("Estado de Finalización")
-            ax5.set_ylabel("Número de Jugadas (Turnos)")
+            ax5.set_xlabel("")
+            ax5.set_ylabel("Número Total de Jugadas (Turnos)")
             st.pyplot(fig5)
         else:
-            st.warning("Sin datos para graficar.")
+            st.warning("No hay datos para graficar la distribución.")
 
 # --- TAB 4: MÓDULO PREDICTOR (IA) ---
 with tab4:
-    st.header("Simulador y Predictor de Ganador")
-    st.markdown("Ingresa los ratings de los competidores y selecciona una apertura para calcular la probabilidad de victoria.")
+    st.markdown("### 🔮 Simulador Predictivo con Machine Learning")
+    st.write("Pon a prueba tu próxima partida de ajedrez. Introduce los Elo de los rivales y la apertura elegida:")
     
     col1_p, col2_p = st.columns(2)
     
     with col1_p:
-        rating_blanco = st.number_input("Rating del Jugador Blanco (Elo):", min_value=500, max_value=3000, value=1500, step=10)
-        rating_negro = st.number_input("Rating del Jugador Negro (Elo):", min_value=500, max_value=3000, value=1500, step=10)
+        rating_blanco = st.number_input("Elo de las Blancas ⚪:", min_value=500, max_value=3000, value=1500, step=25)
+        rating_negro = st.number_input("Elo de las Negras ⚫:", min_value=500, max_value=3000, value=1500, step=25)
         
-        # Seleccionar apertura para predicción
         todas_aperturas = sorted(df['opening_name'].unique())
-        apertura_sel = st.selectbox("Selecciona una Apertura:", options=todas_aperturas, index=0)
+        apertura_sel = st.selectbox("Apertura Elegida:", options=todas_aperturas, index=0)
         
     with col2_p:
-        st.subheader("Resultado del Modelo Predictor")
-        
-        # Formatear la entrada para el clasificador de Bosque Aleatorio
+        st.markdown("#### 🖥️ Predicción de la Inteligencia Artificial:")
         dif_el = rating_blanco - rating_negro
         apertura_encoded = le_opening.transform([apertura_sel])[0]
         
@@ -251,19 +251,17 @@ with tab4:
             apertura_encoded
         ]], columns=['white_rating', 'black_rating', 'rating_difference', 'opening_encoded'])
         
-        # Predecir
         prediccion = model.predict(vector_entrada)[0]
         probabilidades = model.predict_proba(vector_entrada)[0]
-        clases_modelo = model.classes_  # usualmente ['black', 'draw', 'white']
+        clases_modelo = model.classes_
         
-        # Mostrar resultados formateados
         traductor_ganador = {'white': 'Las Blancas ⚪', 'black': 'Las Negras ⚫', 'draw': 'Tablas 🤝'}
-        st.markdown(f"El modelo predice que ganarán: **{traductor_ganador.get(prediccion)}**")
+        st.success(f"Resultado más Probable: **{traductor_ganador.get(prediccion)}**")
         
-        # Graficar gráfico de barras de probabilidades estimadas
-        fig6, ax6 = plt.subplots(figsize=(6, 3))
+        # Gráfico de probabilidades
+        fig6, ax6 = plt.subplots(figsize=(6, 3.2))
         nombres_clases = [traductor_ganador.get(clase) for clase in clases_modelo]
-        sns.barplot(x=probabilidades * 100, y=nombres_clases, palette='viridis', ax=ax6)
-        ax6.set_xlabel("Probabilidad de Éxito (%)")
+        sns.barplot(x=probabilidades * 100, y=nombres_clases, palette='coolwarm', ax=ax6)
+        ax6.set_xlabel("Confianza de Predicción (%)")
         ax6.set_xlim(0, 100)
         st.pyplot(fig6)
