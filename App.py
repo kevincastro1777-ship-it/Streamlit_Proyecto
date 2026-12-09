@@ -1,4 +1,9 @@
 
+app_github_code = """
+# ==============================================================================
+# ARCHIVO: app.py (Dashboard de Ajedrez Profesional - Presentación Premium)
+# ==============================================================================
+
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -20,23 +25,21 @@ st.set_page_config(
 st.markdown("""
     <style>
         .main { background-color: #0e1117; color: #ffffff; }
-        .stTabs [data-baseweb="tab-list"] { background-color: #1b1e26; border-radius: 8px; }
-        .stTabs [data-baseweb="tab"] { color: #b0bec5; font-weight: bold; }
+        .stTabs [data-baseweb="tab-list"] { background-color: #1b1e26; border-radius: 8px; padding: 5px; }
+        .stTabs [data-baseweb="tab"] { color: #b0bec5; font-weight: bold; padding: 10px 20px; }
         .stTabs [aria-selected="true"] { color: #00e676 !important; border-bottom-color: #00e676 !important; }
-        .metric-card { background-color: #1b1e26; padding: 15px; border-radius: 8px; border: 1px solid #2e3440; }
-        .tech-tag { background-color: #2e3440; color: #00e676; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-family: monospace; }
+        .metric-card { background-color: #1b1e26; padding: 20px; border-radius: 10px; border: 1px solid #2e3440; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .tech-tag { background-color: #2e3440; color: #00e676; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-family: monospace; display: inline-block; margin-bottom: 10px; }
     </style>
 """, unsafe_allow_html=True)
 
 # --- CARGA Y LIMPIEZA DE DATOS (CON CACHÉ) ---
 @st.cache_data
 def load_data():
-    # Usar el archivo provisto en tu entorno de Drive
     file_path = 'games.csv'
     try:
         data = pd.read_csv(file_path)
     except:
-        # Respaldo por si se ejecuta fuera del entorno de Drive local
         url = "https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-07-28/chess.csv"
         data = pd.read_csv(url)
 
@@ -61,7 +64,7 @@ def load_data():
 
 df = load_data()
 
-# --- ENTRENAMIENTO DE IA DE RESPALDO ---
+# --- ENTRENAMIENTO DE IA (CON CACHÉ) ---
 @st.cache_resource
 def train_model(data):
     df_model = data.copy()
@@ -111,7 +114,7 @@ df_filtered = df[
     (df['time_control_category'].isin(controles_tiempo))
 ]
 
-# Métricas KPI en barra lateral
+# Métricas KPI en barra lateral con contenedor estilizado
 st.sidebar.markdown("--- ")
 st.sidebar.subheader("📈 Métricas del Filtro")
 col_m1, col_m2 = st.sidebar.columns(2)
@@ -147,7 +150,7 @@ plt.rcParams.update({
 
 # --- TAB 1: LOS 5 FACTORES CLAVE ---
 with tab1:
-    st.markdown("### 🔬 5 Factores Críticos que Deciden una Partida")
+    st.markdown("### 🔬 Los 5 Factores de Victoria Analizados")
     
     # Factor 1: Rating
     st.markdown("#### 1. La Ventaja del Rating (Elo)")
@@ -161,7 +164,7 @@ with tab1:
     )
     rating_impact = df_decisive_elo.groupby('elo_diff_range', observed=False)['higher_rated_won'].mean() * 100
     
-    fig1, ax1 = plt.subplots(figsize=(10, 4))
+    fig1, ax1 = plt.subplots(figsize=(10, 3))
     sns.barplot(x=rating_impact.index, y=rating_impact.values, ax=ax1, palette='Greens_d', hue=rating_impact.index, legend=False)
     ax1.set_ylabel('% Victorias del Favorito')
     ax1.set_ylim(40, 100)
@@ -267,9 +270,8 @@ with tab5:
         st.pyplot(fig7)
 """
 
-# Escribir el código en un archivo llamado app.py localmente
 with open("app.py", "w", encoding="utf-8") as f:
-    f.write(app_code)
+    f.write(app_github_code)
 
-print("¡Archivo 'app.py' generado exitosamente y listo para subir a GitHub!")
+print("¡El código de producción de tu dashboard ha sido guardado exitosamente en 'app.py'!")
 """
