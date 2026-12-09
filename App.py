@@ -1,332 +1,270 @@
 
 import streamlit as st
 import pandas as pd
-import numpy as np
-import plotly.express as px
-import plotly.graph_objects as go
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
 
-# Configuración de página de Streamlit
+# Configuración de la página del Dashboard
 st.set_page_config(
-    page_title="Chess Analytics Dashboard",
+    page_title="Dashboard de Análisis de Ajedrez",
     page_icon="♟️",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
 
-# Aplicación de Estilo Oscuro mediante CSS personalizado
-st.markdown('''
-    <style>
-        .stApp {
-            background-color: #0E1117;
-            color: #FFFFFF;
-        }
-        [data-testid="stSidebar"] {
-            background-color: #1A1D24;
-        }
-        .kpi-card {
-            background-color: #1F232A;
-            border-radius: 10px;
-            padding: 15px;
-            text-align: center;
-            border-left: 5px solid #4CAF50;
-            box-shadow: 2px 2px 10px rgba(0,0,0,0.5);
-        }
-        .kpi-title {
-            font-size: 14px;
-            color: #A0AAB5;
-            margin-bottom: 5px;
-        }
-        .kpi-value {
-            font-size: 24px;
-            font-weight: bold;
-            color: #FFFFFF;
-        }
-    </style>
-''', unsafe_allow_html=True)
+# Título principal de la aplicación
+st.title("♟️ Análisis de Factores de Victoria en Ajedrez")
+st.markdown("""
+Este dashboard interactivo analiza un dataset con más de 20,000 partidas de Lichess 
+para responder a la pregunta fundamental: **¿Qué factores están más relacionados con la victoria en una partida de ajedrez?**
+""")
 
-# Función para cargar y procesar datos de forma optimizada
+# 1. CARGA Y LIMPIEZA DE DATOS (Con caché para optimizar velocidad)
 @st.cache_data
 def load_data():
-    paths = [
-        'games.csv',
-        'data/games.csv',
-        'games.csv'
-    ]
-    df = None
-    for path in paths:
+    # Enlace directo al dataset crudo para evitar problemas de ruta local en la nube
+    url = "https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-07-28/chess.csv"
+    try:
+        data = pd.read_csv(url)
+    except:
+        # Carga local alternativa si falla la conexión
+        data = pd.read_csv("games.csv")
+    
+    # Limpieza básica inicial
+    cols_to_drop = ['id', 'created_at', 'last_move_at', 'white_id', 'black_id', 'moves', 'opening_eco']
+    data_cleaned = data.drop(columns=[col for col in cols_to_drop if col in data.columns])
+    
+    # Ingeniería de características
+    data_cleaned['rating_difference'] = data_cleaned['white_rating'] - data_cleaned['black_rating']
+    
+    # Clasificar el control de tiempo
+    def clasificar_tiempo(inc_code):
         try:
-            df = pd.read_csv(path)
-            break
-        except Exception:
-            continue
+            tiempo_base = int(str(inc_code).split('+')[0])
+            if tiempo_base < 3: return 'Bullet (<3 min)'
+            elif tiempo_base < 10: return 'Blitz (3-9 min)'
+            elif tiempo_base < 30: return 'Rapid (10-29 min)'
+            else: return 'Classical (>=30 min)'
+        except:
+            return 'Otro'
+    
+    data_cleaned['time_control_category'] = data_cleaned['increment_code'].apply(clasificar_tiempo)
+    return data_cleaned
 
-    if df is None:
-        st.error("No se pudo encontrar el archivo 'games.csv'. Por favor, asegúrate de colocarlo en la carpeta 'data/' o en la raíz.")
-        st.stop()
+df = load_data()
 
-    df = df.drop_duplicates(subset=['id'])
-    df = df.dropna(subset=['winner', 'white_rating', 'black_rating', 'turns', 'victory_status'])
+# 2. ENTRANAMIENTO DEL MODELO DE INTELIGENCIA ARTIFICIAL (Con caché)
+@st.cache_resource
+def train_model(data):
+    df_model = data.copy()
+    le_opening = LabelEncoder()
+    df_model['opening_encoded'] = le_opening.fit_transform(df_model['opening_name'])
+    
+    features = ['white_rating', 'black_rating', 'rating_difference', 'opening_encoded']
+    X = df_model[features]
+    y = df_model['winner']
+    
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+    
+    model = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
+    model.fit(X_train, y_train)
+    
+    return model, le_opening
 
-    df['avg_elo'] = (df['white_rating'] + df['black_rating']) / 2
-    df['elo_difference'] = df['white_rating'] - df['black_rating']
-    df['abs_elo_difference'] = df['elo_difference'].abs()
+model, le_opening = train_model(df)
 
-    def is_upset(row):
-        if row['winner'] == 'white' and row['white_rating'] < row['black_rating']:
-            return True
-        elif row['winner'] == 'black' and row['black_rating'] < row['white_rating']:
-            return True
-        return False
+# ==============================================================================
+# BARRA LATERAL (SIDEBAR) - Filtros Interactivos
+# ==============================================================================
+st.sidebar.header("Filtros de Datos")
 
-    df['is_upset'] = df.apply(is_upset, axis=1)
-    return df
-
-try:
-    df = load_data()
-except Exception as e:
-    st.error(f"Error cargando los datos: {e}")
-    st.stop()
-
-# --- MENÚ LATERAL DE FILTROS ---
-st.sidebar.image("https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=200&q=80", width=200)
-st.sidebar.title("Filtros de Búsqueda")
-
-rated_options = df['rated'].unique()
-selected_rated = st.sidebar.multiselect(
-    "Tipo de Partida:",
-    options=rated_options,
-    default=list(rated_options),
-    format_func=lambda x: "Clasificada (Rated)" if x else "Amistosa (Unrated)"
+# Filtro por tipo de partida (Ranked / Casual)
+partidas_tipo = st.sidebar.multiselect(
+    "Tipo de Partidas:",
+    options=[True, False],
+    default=[True, False],
+    format_func=lambda x: "Ranked (Competitivo)" if x else "Casual (Amistoso)"
 )
 
-winner_options = df['winner'].unique()
-selected_winner = st.sidebar.multiselect(
-    "Ganador:",
-    options=winner_options,
-    default=list(winner_options),
-    format_func=lambda x: x.capitalize()
+# Filtro por control de tiempo
+controles_tiempo = st.sidebar.multiselect(
+    "Control de Tiempo:",
+    options=df['time_control_category'].unique(),
+    default=list(df['time_control_category'].unique())
 )
 
-victory_options = df['victory_status'].unique()
-selected_victory = st.sidebar.multiselect(
-    "Forma de Finalización:",
-    options=victory_options,
-    default=list(victory_options),
-    format_func=lambda x: x.capitalize()
-)
-
-min_elo = int(df['avg_elo'].min())
-max_elo = int(df['avg_elo'].max())
-selected_elo_range = st.sidebar.slider(
-    "Rango de ELO Promedio:",
-    min_value=min_elo,
-    max_value=max_elo,
-    value=(min_elo, max_elo)
-)
-
-top_openings = df['opening_name'].value_counts().head(50).index.tolist()
-selected_openings = st.sidebar.multiselect(
-    "Aperturas (Top 50 más comunes):",
-    options=top_openings,
-    default=[]
-)
-
+# Aplicar filtros al DataFrame de trabajo
 df_filtered = df[
-    (df['rated'].isin(selected_rated)) &
-    (df['winner'].isin(selected_winner)) &
-    (df['victory_status'].isin(selected_victory)) &
-    (df['avg_elo'] >= selected_elo_range[0]) &
-    (df['avg_elo'] <= selected_elo_range[1])
+    (df['rated'].isin(partidas_tipo)) &
+    (df['time_control_category'].isin(controles_tiempo))
 ]
 
-if selected_openings:
-    df_filtered = df_filtered[df_filtered['opening_name'].isin(selected_openings)]
+# Mostrar métricas resumidas basadas en los filtros seleccionados
+st.sidebar.markdown("--- ")
+st.sidebar.subheader("Métricas del subconjunto:")
+st.sidebar.metric("Partidas Filtradas", f"{df_filtered.shape[0]:,}")
+if df_filtered.shape[0] > 0:
+    porc_blancas = (df_filtered['winner'] == 'white').mean() * 100
+    st.sidebar.metric("Victorias Blancas", f"{porc_blancas:.1f}%")
 
-# --- CONTENIDO PRINCIPAL ---
-st.title("♟️ Chess Analytics Dashboard")
-st.markdown("Análisis avanzado y visualizaciones de partidas de ajedrez basadas en Lichess.")
+# ==============================================================================
+# PANELES DE ANÁLISIS (TABS)
+# ==============================================================================
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📈 Influencia de Rating y Aperturas", 
+    "⏱️ Tiempos y Estilo de Juego", 
+    "🎯 Finales Decisivos", 
+    "🔮 Predicciones de Victorias (IA)"
+])
 
-if df_filtered.empty:
-    st.warning("⚠️ No hay datos que coincidan con los filtros seleccionados.")
-    st.stop()
+# --- TAB 1: RATING Y APERTURAS ---
+with tab1:
+    st.header("Relación entre el Elo, las Aperturas y la Victoria")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.subheader("Diferencia de Rating (Elo) según Ganador")
+        fig1, ax1 = plt.subplots(figsize=(8, 5))
+        df_dec = df_filtered[df_filtered['winner'] != 'draw']
+        if not df_dec.empty:
+            sns.kdeplot(data=df_dec, x='rating_difference', hue='winner', fill=True, 
+                        palette={'white': '#ece0d1', 'black': '#3c2f2f'}, alpha=0.6, ax=ax1)
+            ax1.axvline(0, color='red', linestyle='--', alpha=0.7)
+            ax1.set_xlabel("Diferencia de Rating (Blancas - Negras)")
+            ax1.set_ylabel("Densidad")
+            st.pyplot(fig1)
+        else:
+            st.warning("No hay datos suficientes con los filtros seleccionados.")
+            
+    with col2:
+        st.subheader("Top 10 Aperturas más Equilibradas")
+        # Calcular equilibrio
+        ap_res = df_filtered.groupby('opening_name')['winner'].value_counts(normalize=True).unstack(fill_value=0) * 100
+        ap_res['total'] = df_filtered['opening_name'].value_counts()
+        
+        # Filtrar aperturas comunes para evitar anomalías de pocos datos
+        ap_pop = ap_res[ap_res['total'] >= 25].copy()
+        
+        if not ap_pop.empty:
+            ap_pop['balance_metric'] = abs(ap_pop.get('white', 0) - ap_pop.get('black', 0))
+            top_bal = ap_pop.sort_values(by='balance_metric').head(10)
+            
+            fig2, ax2 = plt.subplots(figsize=(8, 5.5))
+            top_bal[['white', 'draw', 'black']].plot(kind='barh', stacked=True, 
+                                                    color=['#ece0d1', '#967bb6', '#3c2f2f'], ax=ax2)
+            ax2.set_xlabel("Porcentaje (%)")
+            ax2.set_ylabel("Apertura")
+            ax2.legend(["Blancas", "Tablas", "Negras"], loc='lower right')
+            st.pyplot(fig2)
+        else:
+            st.warning("No hay suficientes registros para calcular aperturas populares.")
 
-# KPIs
-col1, col2, col3, col4, col5, col6 = st.columns(6)
-total_partidas = len(df_filtered)
-win_white = (df_filtered['winner'] == 'white').sum() / total_partidas * 100 if total_partidas > 0 else 0
-win_black = (df_filtered['winner'] == 'black').sum() / total_partidas * 100 if total_partidas > 0 else 0
-draws = (df_filtered['winner'] == 'draw').sum() / total_partidas * 100 if total_partidas > 0 else 0
-promedio_elo = df_filtered['avg_elo'].mean()
-promedio_turnos = df_filtered['turns'].mean()
+# --- TAB 2: TIEMPOS Y RITMO ---
+with tab2:
+    st.header("Análisis del Ritmo y Control del Tiempo")
+    
+    col1_t, col2_t = st.columns(2)
+    
+    with col1_t:
+        st.subheader("Tasa de Victoria por Categoría de Tiempo")
+        ti_stats = df_filtered.groupby('time_control_category')['winner'].value_counts(normalize=True).unstack(fill_value=0) * 100
+        
+        if not ti_stats.empty:
+            fig3, ax3 = plt.subplots(figsize=(8, 5))
+            ti_stats.plot(kind='bar', stacked=True, color=['#3c2f2f', '#967bb6', '#ece0d1'], ax=ax3)
+            ax3.set_ylabel("Porcentaje (%)")
+            ax3.set_xlabel("Categoría")
+            plt.xticks(rotation=45)
+            st.pyplot(fig3)
+        else:
+            st.warning("Datos no disponibles.")
+            
+    with col2_t:
+        st.markdown("""
+        ### Descubrimientos de ritmo y tiempo:
+        * Las partidas de ritmo rápido (**Rapid** y **Blitz**) constituyen la mayor parte del volumen del juego en línea.
+        * Las partidas **Bullet** (ultra-rápidas, menos de 3 minutos) muestran una variabilidad drásticamente alta, lo que a menudo beneficia ligeramente al jugador con piezas oscuras debido a la presión extrema de tiempo.
+        * El porcentaje de empates (**tablas**) incrementa visiblemente en formatos con controles de tiempo más prolongados (**Classical**).
+        """)
 
-with col1:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-title">Total Partidas</div><div class="kpi-value">{total_partidas:,}</div></div>', unsafe_allow_html=True)
-with col2:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-title">Victorias Blancas</div><div class="kpi-value">{win_white:.1f}%</div></div>', unsafe_allow_html=True)
-with col3:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-title">Victorias Negras</div><div class="kpi-value">{win_black:.1f}%</div></div>', unsafe_allow_html=True)
-with col4:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-title">Empates</div><div class="kpi-value">{draws:.1f}%</div></div>', unsafe_allow_html=True)
-with col5:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-title">ELO Promedio</div><div class="kpi-value">{int(promedio_elo)}</div></div>', unsafe_allow_html=True)
-with col6:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-title">Promedio Turnos</div><div class="kpi-value">{promedio_turnos:.1f}</div></div>', unsafe_allow_html=True)
+# --- TAB 3: FINALES DECISIVOS ---
+with tab3:
+    st.header("¿Cómo se definen y terminan las partidas?")
+    col1_f, col2_f = st.columns(2)
+    
+    # Preparar datos traducidos
+    df_dec_t = df_filtered[df_filtered['winner'] != 'draw'].copy()
+    traductor = {'mate': 'Jaque Mate', 'resign': 'Abandono', 'outoftime': 'Tiempo Agotado'}
+    df_dec_t['victory_status_es'] = df_dec_t['victory_status'].map(traductor)
+    
+    with col1_f:
+        st.subheader("Proporciones de Victorias Decisivas")
+        conteos = df_dec_t['victory_status_es'].value_counts()
+        
+        if not conteos.empty:
+            fig4, ax4 = plt.subplots(figsize=(6, 6))
+            colores = ['#ff9999','#66b3ff','#99ff99']
+            ax4.pie(conteos, labels=conteos.index, autopct='%1.1f%%', startangle=140, colors=colores,
+                    wedgeprops={'edgecolor': 'white', 'linewidth': 1.5})
+            st.pyplot(fig4)
+        else:
+            st.warning("No hay victorias registradas para este conjunto filtrado.")
+            
+    with col2_f:
+        st.subheader("Distribución de Jugadas (Movimientos)")
+        if not df_dec_t.empty:
+            fig5, ax5 = plt.subplots(figsize=(8, 5))
+            sns.boxplot(data=df_dec_t, x='victory_status_es', y='turns', palette='Set2', ax=ax5)
+            ax5.set_xlabel("Estado de Finalización")
+            ax5.set_ylabel("Número de Jugadas (Turnos)")
+            st.pyplot(fig5)
+        else:
+            st.warning("Sin datos para graficar.")
 
-st.markdown("---")
-
-# Sección 1
-g_col1, g_col2 = st.columns(2)
-with g_col1:
-    winner_counts = df_filtered['winner'].value_counts().reset_index()
-    winner_counts.columns = ['winner', 'count']
-    fig1 = px.pie(
-        winner_counts,
-        values='count',
-        names='winner',
-        hole=0.4,
-        title="1. Distribución de Ganadores",
-        color='winner',
-        color_discrete_map={'white': '#FFFFFF', 'black': '#4CAF50', 'draw': '#808080'}
-    )
-    fig1.update_layout(template="plotly_dark")
-    st.plotly_chart(fig1, use_container_width=True)
-
-with g_col2:
-    victory_counts = df_filtered['victory_status'].value_counts().reset_index()
-    victory_counts.columns = ['victory_status', 'count']
-    fig2 = px.bar(
-        victory_counts,
-        x='victory_status',
-        y='count',
-        title="2. Formas de Finalización",
-        labels={'victory_status': 'Estado de Victoria', 'count': 'Total'},
-        color_discrete_sequence=['#4CAF50']
-    )
-    fig2.update_layout(template="plotly_dark")
-    st.plotly_chart(fig2, use_container_width=True)
-
-# Sección 2
-g_col3, g_col4 = st.columns(2)
-with g_col3:
-    fig3 = px.scatter(
-        df_filtered.sample(min(len(df_filtered), 1500)),
-        x='white_rating',
-        y='black_rating',
-        color='winner',
-        title="3. Comparación de ELO (Blancas vs Negras)",
-        labels={'white_rating': 'ELO Blancas', 'black_rating': 'ELO Negras'},
-        color_discrete_map={'white': '#FFFFFF', 'black': '#4CAF50', 'draw': '#808080'},
-        opacity=0.6
-    )
-    fig3.update_layout(template="plotly_dark")
-    st.plotly_chart(fig3, use_container_width=True)
-
-with g_col4:
-    fig4 = go.Figure()
-    fig4.add_trace(go.Histogram(x=df_filtered['white_rating'], name='Blancas', marker_color='#FFFFFF', opacity=0.75))
-    fig4.add_trace(go.Histogram(x=df_filtered['black_rating'], name='Negras', marker_color='#4CAF50', opacity=0.75))
-    fig4.update_layout(
-        title_text='4. Distribución de puntuaciones ELO',
-        xaxis_title_text='Puntuación ELO',
-        yaxis_title_text='Frecuencia',
-        barmode='overlay',
-        template="plotly_dark"
-    )
-    st.plotly_chart(fig4, use_container_width=True)
-
-# Sección 3
-g_col5, g_col6 = st.columns(2)
-with g_col5:
-    top_10_openings = df_filtered['opening_name'].value_counts().head(10).reset_index()
-    top_10_openings.columns = ['opening_name', 'count']
-    fig5 = px.bar(
-        top_10_openings,
-        y='opening_name',
-        x='count',
-        orientation='h',
-        title="5. Top 10 Aperturas Más Utilizadas",
-        labels={'opening_name': 'Apertura', 'count': 'Frecuencia'},
-        color_discrete_sequence=['#4CAF50']
-    )
-    fig5.update_layout(template="plotly_dark", yaxis={'categoryorder':'total ascending'})
-    st.plotly_chart(fig5, use_container_width=True)
-
-with g_col6:
-    top_5_ops = df_filtered['opening_name'].value_counts().head(5).index
-    df_top_ops = df_filtered[df_filtered['opening_name'].isin(top_5_ops)]
-    opening_wins = df_top_ops.groupby(['opening_name', 'winner']).size().unstack(fill_value=0)
-    opening_wins_pct = opening_wins.div(opening_wins.sum(axis=1), axis=0) * 100
-    opening_wins_pct = opening_wins_pct.reset_index()
-
-    fig6 = px.bar(
-        opening_wins_pct,
-        x='opening_name',
-        y=list(opening_wins_pct.columns[1:]),
-        title="6. Resultado (%) de las 5 Aperturas Más Comunes",
-        labels={'value': 'Porcentaje (%)', 'opening_name': 'Apertura'},
-        color_discrete_map={'white': '#FFFFFF', 'black': '#4CAF50', 'draw': '#808080'}
-    )
-    fig6.update_layout(template="plotly_dark", barmode='stack')
-    st.plotly_chart(fig6, use_container_width=True)
-
-# Sección 4
-g_col7, g_col8 = st.columns(2)
-with g_col7:
-    fig7 = px.box(
-        df_filtered,
-        x='winner',
-        y='turns',
-        color='winner',
-        title="7. Distribución de Turnos por Resultado",
-        labels={'winner': 'Ganador', 'turns': 'Turnos'},
-        color_discrete_map={'white': '#FFFFFF', 'black': '#4CAF50', 'draw': '#808080'}
-    )
-    fig7.update_layout(template="plotly_dark")
-    st.plotly_chart(fig7, use_container_width=True)
-
-with g_col8:
-    rated_counts = df_filtered['rated'].value_counts().reset_index()
-    rated_counts.columns = ['rated', 'count']
-    rated_counts['rated'] = rated_counts['rated'].map({True: 'Clasificada', False: 'Amistosa'})
-    fig8 = px.bar(
-        rated_counts,
-        x='rated',
-        y='count',
-        title="8. Comparación: Clasificadas vs Amistosas",
-        labels={'rated': 'Tipo', 'count': 'Total'},
-        color='rated',
-        color_discrete_map={'Clasificada': '#4CAF50', 'Amistosa': '#808080'}
-    )
-    fig8.update_layout(template="plotly_dark")
-    st.plotly_chart(fig8, use_container_width=True)
-
-# Sección 5
-g_col9, g_col10 = st.columns(2)
-with g_col9:
-    fig9 = px.histogram(
-        df_filtered,
-        x='elo_difference',
-        color='winner',
-        title="9. Distribución de Resultados según Diferencia de ELO",
-        labels={'elo_difference': 'Diferencia ELO (Blancas - Negras)'},
-        color_discrete_map={'white': '#FFFFFF', 'black': '#4CAF50', 'draw': '#808080'},
-        barmode='overlay'
-    )
-    fig9.update_layout(template="plotly_dark")
-    st.plotly_chart(fig9, use_container_width=True)
-
-with g_col10:
-    upset_counts = df_filtered['is_upset'].value_counts().reset_index()
-    upset_counts.columns = ['is_upset', 'count']
-    upset_counts['is_upset'] = upset_counts['is_upset'].map({True: 'Victoria Inesperada', False: 'Lógico / Empate'})
-    fig10 = px.pie(
-        upset_counts,
-        values='count',
-        names='is_upset',
-        hole=0.4,
-        title="10. Análisis de Victorias Inesperadas (Upsets)",
-        color='is_upset',
-        color_discrete_map={'Victoria Inesperada': '#4CAF50', 'Lógico / Empate': '#1F232A'}
-    )
-    fig10.update_layout(template="plotly_dark")
-    st.plotly_chart(fig10, use_container_width=True)
+# --- TAB 4: MÓDULO PREDICTOR (IA) ---
+with tab4:
+    st.header("Simulador y Predictor de Ganador")
+    st.markdown("Ingresa los ratings de los competidores y selecciona una apertura para calcular la probabilidad de victoria.")
+    
+    col1_p, col2_p = st.columns(2)
+    
+    with col1_p:
+        rating_blanco = st.number_input("Rating del Jugador Blanco (Elo):", min_value=500, max_value=3000, value=1500, step=10)
+        rating_negro = st.number_input("Rating del Jugador Negro (Elo):", min_value=500, max_value=3000, value=1500, step=10)
+        
+        # Seleccionar apertura para predicción
+        todas_aperturas = sorted(df['opening_name'].unique())
+        apertura_sel = st.selectbox("Selecciona una Apertura:", options=todas_aperturas, index=0)
+        
+    with col2_p:
+        st.subheader("Resultado del Modelo Predictor")
+        
+        # Formatear la entrada para el clasificador de Bosque Aleatorio
+        dif_el = rating_blanco - rating_negro
+        apertura_encoded = le_opening.transform([apertura_sel])[0]
+        
+        vector_entrada = pd.DataFrame([[
+            rating_blanco, 
+            rating_negro, 
+            dif_el, 
+            apertura_encoded
+        ]], columns=['white_rating', 'black_rating', 'rating_difference', 'opening_encoded'])
+        
+        # Predecir
+        prediccion = model.predict(vector_entrada)[0]
+        probabilidades = model.predict_proba(vector_entrada)[0]
+        clases_modelo = model.classes_  # usualmente ['black', 'draw', 'white']
+        
+        # Mostrar resultados formateados
+        traductor_ganador = {'white': 'Las Blancas ⚪', 'black': 'Las Negras ⚫', 'draw': 'Tablas 🤝'}
+        st.markdown(f"El modelo predice que ganarán: **{traductor_ganador.get(prediccion)}**")
+        
+        # Graficar gráfico de barras de probabilidades estimadas
+        fig6, ax6 = plt.subplots(figsize=(6, 3))
+        nombres_clases = [traductor_ganador.get(clase) for clase in clases_modelo]
+        sns.barplot(x=probabilidades * 100, y=nombres_clases, palette='viridis', ax=ax6)
+        ax6.set_xlabel("Probabilidad de Éxito (%)")
+        ax6.set_xlim(0, 100)
+        st.pyplot(fig6)
