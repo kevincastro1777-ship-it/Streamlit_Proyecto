@@ -273,3 +273,4 @@ with open("app.py", "w", encoding="utf-8") as f:
 
 print("¡Archivo 'app.py' generado exitosamente y listo para subir a GitHub!")
 todas sus secciones de forma exitosa!")
+"""
