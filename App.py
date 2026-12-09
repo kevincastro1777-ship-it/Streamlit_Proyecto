@@ -18,15 +18,50 @@ st.set_page_config(
 
 # Estilo CSS de Diseñador UI/UX profesional
 st.markdown("\"\"
-    <style>
-        .main { background-color: #0e1117; color: #ffffff; }
-        .stTabs [data-baseweb="tab-list"] { background-color: #1b1e26; border-radius: 10px; padding: 6px; }
-        .stTabs [data-baseweb="tab"] { color: #b0bec5; font-weight: bold; padding: 12px 24px; border-radius: 6px; }
-        .stTabs [aria-selected="true"] { color: #00e676 !important; border-bottom-color: #00e676 !important; }
-        .metric-card { background-color: #1b1e26; padding: 20px; border-radius: 12px; border: 1px solid #2e3440; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
-        .tech-tag { background-color: #1b1e26; color: #00e676; padding: 8px 16px; border-radius: 8px; border-left: 4px solid #00e676; font-size: 14px; margin-bottom: 15px; font-weight: 500; }
-    </style>
-\"\"", unsafe_allow_html=True)
+   <style>
+    .main {
+        background-color: #0e1117;
+        color: #ffffff;
+    }
+
+    .stTabs [data-baseweb="tab-list"] {
+        background-color: #1b1e26;
+        border-radius: 10px;
+        padding: 6px;
+    }
+
+    .stTabs [data-baseweb="tab"] {
+        color: #b0bec5;
+        font-weight: bold;
+        padding: 12px 24px;
+        border-radius: 6px;
+    }
+
+    .stTabs [aria-selected="true"] {
+        color: #00e676 !important;
+        border-bottom-color: #00e676 !important;
+    }
+
+    .metric-card {
+        background-color: #1b1e26;
+        padding: 20px;
+        border-radius: 12px;
+        border: 1px solid #2e3440;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+
+    .tech-tag {
+        background-color: #1b1e26;
+        color: #00e676;
+        padding: 8px 16px;
+        border-radius: 8px;
+        border-left: 4px solid #00e676;
+        font-size: 14px;
+        margin-bottom: 15px;
+        font-weight: 500;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 # --- CARGA Y LIMPIEZA DE DATOS (CON CACHÉ) ---
 @st.cache_data
