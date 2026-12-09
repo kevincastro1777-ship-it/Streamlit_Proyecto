@@ -1,9 +1,4 @@
 
-app_github_code = """
-# ==============================================================================
-# ARCHIVO: app.py (Dashboard de Ajedrez Profesional - Presentación Premium)
-# ==============================================================================
-
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
