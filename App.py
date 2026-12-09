@@ -25,7 +25,7 @@ para responder a la pregunta fundamental: **¿Qué factores están más relacion
 @st.cache_data
 def load_data():
     # Enlace directo al dataset crudo para evitar problemas de ruta local en la nube
-    url = "https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-07-28/chess.csv"
+    url = "chess.csv"
     try:
         data = pd.read_csv(url)
     except:
