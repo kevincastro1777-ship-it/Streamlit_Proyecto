@@ -1,4 +1,3 @@
-
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -265,12 +264,3 @@ with tab5:
         sns.barplot(x=probabilidades * 100, y=nombres_clases, palette=['#00e676', '#546e7a', '#ece0d1'], ax=ax7)
         ax7.set_xlabel('Confianza (%)')
         st.pyplot(fig7)
-"""
-
-# Escribir el código en un archivo llamado app.py localmente
-with open("app.py", "w", encoding="utf-8") as f:
-    f.write(app_code)
-
-print("¡Archivo 'app.py' generado exitosamente y listo para subir a GitHub!")
-todas sus secciones de forma exitosa!")
-"""
